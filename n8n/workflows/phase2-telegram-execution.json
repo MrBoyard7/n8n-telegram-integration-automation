@@ -1,0 +1,279 @@
+{
+  "name": "Phase 2 - Telegram Integration Execution",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"]
+      },
+      "id": "telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 400],
+      "webhookId": "telegram-integration-bot"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse structured Telegram message\n// Expected format:\n// Project: <project_name>\n// User: <user>\n// Password: <password>\n\nconst message = $input.first().json.message;\nconst text = message.text || '';\nconst chatId = message.chat.id;\n\nconst lines = text.split('\\n').map(l => l.trim()).filter(Boolean);\nconst params = {};\n\nfor (const line of lines) {\n  const match = line.match(/^([^:]+):\\s*(.+)$/i);\n  if (match) {\n    const key = match[1].trim().toLowerCase().replace(/\\s+/g, '_');\n    params[key] = match[2].trim();\n  }\n}\n\nconst projectName = params.project || params.project_name || '';\nconst user = params.user || '';\nconst password = params.password || params.key || '';\n\nreturn [{\n  json: {\n    project_name: projectName,\n    user: user,\n    password: password,\n    chat_id: chatId,\n    raw_message: text\n  }\n}];"
+      },
+      "id": "parse-telegram-message",
+      "name": "Parse Telegram Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false },
+          "conditions": [
+            {
+              "id": "check-master",
+              "leftValue": "={{ $json.user.toLowerCase() }}",
+              "rightValue": "admin|root|master|superuser|system",
+              "operator": { "type": "string", "operation": "regex" }
+            }
+          ],
+          "combinator": "or"
+        }
+      },
+      "id": "check-master-credentials",
+      "name": "Check Master Credentials",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [690, 400]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Message').item.json.chat_id }}",
+        "text": "❌ *Access Denied*\n\nMaster credentials are not allowed for this integration.\nPlease use integration-dedicated credentials only.\n\n_Project:_ {{ $('Parse Telegram Message').item.json.project_name }}\n_User:_ {{ $('Parse Telegram Message').item.json.user }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "notify-master-blocked",
+      "name": "Notify Master Blocked",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [910, 250]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MANAGEMENT_API_URL }}/api/v1/integrations/validate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"project_name\": \"{{ $json.project_name }}\",\n  \"user\": \"{{ $json.user }}\",\n  \"password\": \"{{ $json.password }}\",\n  \"credential_type\": \"integration\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "validate-credentials",
+      "name": "Validate Credentials",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [910, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true },
+          "conditions": [
+            {
+              "id": "check-valid",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": { "type": "number", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "check-validation-result",
+      "name": "Check Validation Result",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1130, 500]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Message').item.json.chat_id }}",
+        "text": "❌ *Authentication Failed*\n\nInvalid credentials or Project Name.\n\n_Project:_ {{ $('Parse Telegram Message').item.json.project_name }}\n_User:_ {{ $('Parse Telegram Message').item.json.user }}\n_Error:_ {{ $json.message || 'Validation failed' }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "notify-auth-failed",
+      "name": "Notify Auth Failed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1350, 350]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SOURCE_API_URL }}/api/v1/telematics/latest",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "project",
+              "value": "={{ $('Parse Telegram Message').item.json.project_name }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fetch-source-data",
+      "name": "Fetch Source Platform Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1350, 600]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.MANAGEMENT_API_URL }}/api/v1/integrations/schemas/{{ $('Parse Telegram Message').item.json.project_name }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "load-integration-schema",
+      "name": "Load Integration Schema",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1350, 750]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": { "values": [] },
+        "options": {}
+      },
+      "id": "merge-data-schema",
+      "name": "Merge Data & Schema",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1570, 650]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dynamic data mapping: source platform -> external provider\nconst sourceData = $('Fetch Source Platform Data').first().json;\nconst schema = $('Load Integration Schema').first().json;\nconst mappings = schema.field_mappings || [];\n\nfunction getNestedValue(obj, path) {\n  return path.split('.').reduce((acc, key) => (acc && acc[key] !== undefined) ? acc[key] : null, obj);\n}\n\nfunction applyTransform(value, transform) {\n  if (!transform || value === null) return value;\n  if (transform === 'iso8601') return String(value);\n  if (transform === 'round_2') return Math.round(parseFloat(value) * 100) / 100;\n  if (transform === 'round_0') return Math.round(parseFloat(value));\n  return value;\n}\n\nconst payload = {};\nfor (const mapping of mappings) {\n  const value = getNestedValue(sourceData, mapping.source_field);\n  if (value !== null) {\n    payload[mapping.target_field] = applyTransform(value, mapping.transform);\n  }\n}\n\nconst endpoint = (schema.endpoints || []).find(e => e.method === 'POST') || (schema.endpoints || [])[0];\n\nreturn [{\n  json: {\n    payload,\n    endpoint: endpoint ? endpoint.path : '/v1/tracking/positions',\n    project_name: schema.project_name,\n    provider_name: schema.provider_name\n  }\n}];"
+      },
+      "id": "map-payload",
+      "name": "Map Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1790, 650]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROVIDER_API_URL }}{{ $json.endpoint }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "send-to-provider",
+      "name": "Send to External Provider",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2010, 650]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Evaluate server response and build Telegram feedback\nconst response = $input.first().json;\nconst payload = $('Map Payload').first().json.payload;\nconst statusCode = response.statusCode || response.status || 0;\n\nconst statusLabels = {\n  200: 'Success (200 OK)',\n  201: 'Created (201 Created)',\n  400: 'Bad Request (400)',\n  401: 'Unauthorized (401)',\n  403: 'Forbidden (403)',\n  404: 'Not Found (404)',\n  500: 'Server Error (500)'\n};\n\nconst success = statusCode >= 200 && statusCode < 300;\nconst statusLabel = statusLabels[statusCode] || `HTTP ${statusCode}`;\nconst emoji = success ? '✅' : '❌';\n\nlet responseBody;\ntry {\n  responseBody = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;\n} catch {\n  responseBody = response.body || 'No response body';\n}\n\nlet message = [\n  `${emoji} *Integration Transmission Report*`,\n  '',\n  `*Connection Status:* ${statusLabel}`,\n  `*HTTP Status Code:* ${statusCode}`,\n  '',\n  '*Payload Verification:*',\n  '```json',\n  JSON.stringify(payload, null, 2),\n  '```'\n].join('\\n');\n\nif (!success) {\n  message += `\\n\\n*Error Details:*\\n${JSON.stringify(responseBody, null, 2)}`;\n}\n\nreturn [{\n  json: {\n    message,\n    success,\n    status_code: statusCode,\n    payload_sent: payload,\n    response_body: responseBody\n  }\n}];"
+      },
+      "id": "format-feedback",
+      "name": "Format Feedback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2230, 650]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Telegram Message').item.json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "send-telegram-feedback",
+      "name": "Send Telegram Feedback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2450, 650]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{ "node": "Parse Telegram Message", "type": "main", "index": 0 }]]
+    },
+    "Parse Telegram Message": {
+      "main": [[{ "node": "Check Master Credentials", "type": "main", "index": 0 }]]
+    },
+    "Check Master Credentials": {
+      "main": [
+        [{ "node": "Notify Master Blocked", "type": "main", "index": 0 }],
+        [{ "node": "Validate Credentials", "type": "main", "index": 0 }]
+      ]
+    },
+    "Validate Credentials": {
+      "main": [[{ "node": "Check Validation Result", "type": "main", "index": 0 }]]
+    },
+    "Check Validation Result": {
+      "main": [
+        [
+          { "node": "Fetch Source Platform Data", "type": "main", "index": 0 },
+          { "node": "Load Integration Schema", "type": "main", "index": 0 }
+        ],
+        [{ "node": "Notify Auth Failed", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Source Platform Data": {
+      "main": [[{ "node": "Merge Data & Schema", "type": "main", "index": 0 }]]
+    },
+    "Load Integration Schema": {
+      "main": [[{ "node": "Merge Data & Schema", "type": "main", "index": 1 }]]
+    },
+    "Merge Data & Schema": {
+      "main": [[{ "node": "Map Payload", "type": "main", "index": 0 }]]
+    },
+    "Map Payload": {
+      "main": [[{ "node": "Send to External Provider", "type": "main", "index": 0 }]]
+    },
+    "Send to External Provider": {
+      "main": [[{ "node": "Format Feedback", "type": "main", "index": 0 }]]
+    },
+    "Format Feedback": {
+      "main": [[{ "node": "Send Telegram Feedback", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "n8n-telegram-integration-automation"
+  },
+  "tags": [
+    { "name": "phase-2" },
+    { "name": "telegram" },
+    { "name": "execution" }
+  ]
+}

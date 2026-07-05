@@ -1,0 +1,129 @@
+{
+  "project_name": "fleet-tracker-v1",
+  "provider_name": "telematics-provider",
+  "auth_requirements": [
+    {
+      "name": "api_key_auth",
+      "auth_type": "api_key",
+      "header_name": "X-API-Key",
+      "description": "Detected api_key authentication",
+      "required": true
+    },
+    {
+      "name": "bearer_token_auth",
+      "auth_type": "bearer_token",
+      "header_name": "Authorization",
+      "description": "Detected bearer_token authentication",
+      "required": true
+    }
+  ],
+  "endpoints": [
+    {
+      "path": "/v1/tracking/positions",
+      "method": "POST",
+      "description": "POST /v1/tracking/positions",
+      "request_body_schema": null,
+      "response_schema": null,
+      "auth_required": true
+    },
+    {
+      "path": "/v1/devices/{deviceId}/status",
+      "method": "GET",
+      "description": "GET /v1/devices/{deviceId}/status",
+      "request_body_schema": null,
+      "response_schema": null,
+      "auth_required": true
+    },
+    {
+      "path": "/v1/tracking/batch",
+      "method": "POST",
+      "description": "POST /v1/tracking/batch",
+      "request_body_schema": null,
+      "response_schema": null,
+      "auth_required": true
+    }
+  ],
+  "credentials": [
+    {
+      "field_name": "api_key",
+      "label": "API Key",
+      "field_type": "string",
+      "sensitive": true,
+      "description": "Provider API key for authentication"
+    },
+    {
+      "field_name": "bearer_token",
+      "label": "Bearer Token",
+      "field_type": "string",
+      "sensitive": true,
+      "description": "Bearer token for API authorization"
+    }
+  ],
+  "field_mappings": [
+    {
+      "source_field": "vehicle.trackingDeviceId",
+      "target_field": "deviceId",
+      "transform": null,
+      "default_value": null
+    },
+    {
+      "source_field": "position.latitude",
+      "target_field": "lat",
+      "transform": null,
+      "default_value": null
+    },
+    {
+      "source_field": "position.longitude",
+      "target_field": "lng",
+      "transform": null,
+      "default_value": null
+    },
+    {
+      "source_field": "position.recordedAt",
+      "target_field": "timestamp",
+      "transform": "iso8601",
+      "default_value": null
+    },
+    {
+      "source_field": "position.speedKmh",
+      "target_field": "speed",
+      "transform": "round_2",
+      "default_value": null
+    },
+    {
+      "source_field": "position.headingDegrees",
+      "target_field": "bearing",
+      "transform": "round_0",
+      "default_value": null
+    },
+    {
+      "source_field": "position.altitudeMeters",
+      "target_field": "altitude",
+      "transform": null,
+      "default_value": null
+    },
+    {
+      "source_field": "vehicle.ignitionOn",
+      "target_field": "ignition",
+      "transform": null,
+      "default_value": null
+    },
+    {
+      "source_field": "vehicle.odometerKm",
+      "target_field": "odometer",
+      "transform": null,
+      "default_value": null
+    }
+  ],
+  "payload_template": {
+    "deviceId": "{{ $json.vehicle_trackingDeviceId }}",
+    "lat": "{{ $json.position_latitude }}",
+    "lng": "{{ $json.position_longitude }}",
+    "timestamp": "{{ $json.position_recordedAt }}",
+    "speed": "{{ $json.position_speedKmh }}",
+    "bearing": "{{ $json.position_headingDegrees }}",
+    "altitude": "{{ $json.position_altitudeMeters }}",
+    "ignition": "{{ $json.vehicle_ignitionOn }}",
+    "odometer": "{{ $json.vehicle_odometerKm }}"
+  }
+}

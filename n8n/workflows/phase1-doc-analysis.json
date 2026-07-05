@@ -1,0 +1,112 @@
+{
+  "name": "Phase 1 - Documentation Analysis & Integration Setup",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "analyze-docs",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "analyze-docs-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse incoming documentation analysis request\nconst body = $input.first().json.body;\n\nconst projectName = body.project_name;\nconst providerName = body.provider_name || 'unknown';\nconst documentation = body.documentation;\n\nif (!projectName || !documentation) {\n  throw new Error('Missing required fields: project_name and documentation');\n}\n\nreturn [{\n  json: {\n    project_name: projectName,\n    provider_name: providerName,\n    documentation: documentation\n  }\n}];"
+      },
+      "id": "parse-request",
+      "name": "Parse Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ANALYSIS_SERVICE_URL || 'http://localhost:8090' }}/api/v1/analyze",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"project_name\": \"{{ $json.project_name }}\",\n  \"provider_name\": \"{{ $json.provider_name }}\",\n  \"documentation\": {{ JSON.stringify($json.documentation) }}\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "ai-doc-analysis",
+      "name": "AI Documentation Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [690, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process AI analysis results and build integration schema\nconst analysis = $input.first().json;\n\nconst integrationSchema = {\n  project_name: analysis.project_name,\n  provider_name: analysis.provider_name,\n  auth_requirements: analysis.auth_requirements || [],\n  endpoints: analysis.endpoints || [],\n  credentials: analysis.credentials || [],\n  field_mappings: analysis.field_mappings || [],\n  payload_template: analysis.payload_template || {},\n  generated_at: new Date().toISOString()\n};\n\nreturn [{ json: integrationSchema }];"
+      },
+      "id": "build-schema",
+      "name": "Build Integration Schema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [910, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MANAGEMENT_API_URL }}/api/v1/integrations/schemas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "store-schema",
+      "name": "Store Integration Schema",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1130, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"success\",\n  \"message\": \"Integration schema generated and stored\",\n  \"project_name\": \"{{ $('Build Integration Schema').item.json.project_name }}\",\n  \"endpoints_found\": {{ $('Build Integration Schema').item.json.endpoints.length }},\n  \"credentials_required\": {{ $('Build Integration Schema').item.json.credentials.length }},\n  \"schema\": {{ JSON.stringify($('Build Integration Schema').item.json) }}\n}"
+      },
+      "id": "respond-success",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1350, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Parse Request", "type": "main", "index": 0 }]]
+    },
+    "Parse Request": {
+      "main": [[{ "node": "AI Documentation Analysis", "type": "main", "index": 0 }]]
+    },
+    "AI Documentation Analysis": {
+      "main": [[{ "node": "Build Integration Schema", "type": "main", "index": 0 }]]
+    },
+    "Build Integration Schema": {
+      "main": [[{ "node": "Store Integration Schema", "type": "main", "index": 0 }]]
+    },
+    "Store Integration Schema": {
+      "main": [[{ "node": "Respond Success", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "n8n-telegram-integration-automation"
+  },
+  "tags": [
+    { "name": "phase-1" },
+    { "name": "documentation-analysis" }
+  ]
+}
