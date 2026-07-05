@@ -7,7 +7,6 @@ import pytest
 from integration_automation.doc_parser import DocumentationParser
 from integration_automation.models import AuthType, HttpMethod
 
-
 SAMPLE_DOC = """
 # Telematics Provider API
 

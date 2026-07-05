@@ -4,7 +4,6 @@ import pytest
 
 from integration_automation.schema_mapper import SchemaMapper
 
-
 SAMPLE_SOURCE_DATA = {
     "vehicle": {
         "trackingDeviceId": "DEV-001",
@@ -58,7 +57,9 @@ class TestSchemaMapper:
     def test_enrich_schema(self) -> None:
         from integration_automation.doc_parser import DocumentationParser
 
-        parser = DocumentationParser(content="POST /v1/data\nAPI Key required", provider_name="Test")
+        parser = DocumentationParser(
+            content="POST /v1/data\nAPI Key required", provider_name="Test"
+        )
         schema = parser.build_integration_schema("proj")
         enriched = SchemaMapper().enrich_schema(schema)
 

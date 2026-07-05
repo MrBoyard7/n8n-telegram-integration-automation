@@ -113,7 +113,9 @@ class CredentialValidator:
                 valid=False,
                 project_name=command.project_name,
                 user=command.user,
-                error_message=error_data.get("message", f"Validation failed (HTTP {response.status_code})"),
+                error_message=error_data.get(
+                    "message", f"Validation failed (HTTP {response.status_code})"
+                ),
             )
 
         except httpx.RequestError as exc:
